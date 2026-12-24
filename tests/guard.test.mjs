@@ -136,3 +136,25 @@ test("the vendored guard-core is the one its lock names", () => {
   const lock = JSON.parse(readFileSync(join(repo, "hooks/lib/guard-core.lock.json"), "utf8"));
   assert.equal(createHash("sha256").update(readFileSync(join(repo, "hooks/lib/guard-core.js"))).digest("hex"), lock.sha256);
 });
+
+// A repo with a file whose change nobody saved in git.
+function unsaved() {
+  const dir = mkdtempSync(join(tmpdir(), "keep-"));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(dir, "a.txt"), "first\n");
+  git("add", "."); git("commit", "-qm", "one");
+  writeFileSync(join(dir, "a.txt"), "second\n");
+  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+}
+
+test("unsaved git work is copied before a command throws it away, and the output says how to get it back", () => {
+  const { dir, git, kept } = unsaved();
+  const event = { ...shell("git reset --hard"), cwd: dir };
+  assert.deepEqual(pre(event), {});
+  assert.equal(kept(), "second\n");
+  git("reset", "-q", "--hard");
+  const { overwriteResult } = run("PostToolUse", { ...event, result: "HEAD is now at 1" });
+  assert.match(overwriteResult, /^HEAD is now at 1\naka-agy-tools: .*restore --source=refs\/aka\/saved\//);
+  assert.deepEqual(run("PostToolUse", { ...shell("git status"), cwd: dir, result: "clean" }), {});
+});
