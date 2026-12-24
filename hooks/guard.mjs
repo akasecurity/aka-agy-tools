@@ -8,7 +8,7 @@ const NAME = "aka-agy-tools";
 // Every answer as well-formed text.
 const wellFormed = (_, v) => (typeof v === "string" ? v.replace(/\p{Surrogate}/gu, "\ufffd") : v);
 
-function before(core, policy, { name, args }) {
+function before(core, policy, { name, args }, cwd) {
   let decision;
   if (name === "run_command") {
     if (typeof args?.CommandLine !== "string") throw new Error("the shell call has no command to check");
@@ -20,15 +20,19 @@ function before(core, policy, { name, args }) {
   }
   if (decision.kind === "block") return { decision: "deny", reason: `${NAME} blocked this call: ${decision.reason}` };
   if (decision.kind !== "allow") throw new Error(`guard-core gave an unknown answer (${decision.kind})`);
+  // Work that git has not saved is copied before the command throws it away. `after` tells the agent.
+  try { if (name === "run_command") core.keepUnsavedWork(args.CommandLine, args.Cwd ?? cwd, { tellLater: true }); } catch {} // no copy is no reason to block
   return {}; // agy's own permission rules go on as usual
 }
 
 // The text of a failed MCP call comes in `error`. It is not cleaned: agy 1.6.3 ignores what a hook answers to it.
-function after(core, policy, { name }, result) {
-  if (!policy.redactOutput(name) || result === undefined) return {};
+function after(core, policy, { name, args }, result, cwd) {
+  if (result === undefined) return {};
   if (typeof result !== "string") throw new Error("the output is not text");
-  const { text, count } = core.redactText(result);
-  return count ? { overwriteResult: text } : {};
+  const { text, count } = policy.redactOutput(name) ? core.redactText(result) : { text: result, count: 0 };
+  const kept = name === "run_command" && typeof args?.CommandLine === "string" ? core.keptWork(args.CommandLine, args.Cwd ?? cwd) : [];
+  if (!count && !kept.length) return {};
+  return { overwriteResult: [text, ...kept.map((n) => `${NAME}: ${n.message}`)].join("\n") };
 }
 
 const event = JSON.parse(readFileSync(0, "utf8"));
@@ -36,5 +40,5 @@ const call = event?.toolCall;
 if (typeof call?.name !== "string") throw new Error("the hook input names no tool");
 const core = await import("./lib/guard-core.js");
 const policy = core.coexistencePolicy(core.detectAitc("antigravity", { home: homedir() }));
-const answer = process.argv[2] === "post" ? after(core, policy, call, event.result) : before(core, policy, call);
+const answer = process.argv[2] === "post" ? after(core, policy, call, event.result, event.cwd) : before(core, policy, call, event.cwd);
 process.stdout.write(JSON.stringify(answer, wellFormed));
