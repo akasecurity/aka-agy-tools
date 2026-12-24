@@ -1,0 +1,9 @@
+{
+  "name": "aka-agy-tools",
+  "displayName": "AKA guards",
+  "version": "0.1.0",
+  "description": "Guards for the Antigravity CLI: stops secrets in tool calls and downloads piped into a shell",
+  "author": { "name": "AKA Security", "url": "https://akasecurity.io" },
+  "repository": "https://github.com/akasecurity/aka-agy-tools",
+  "license": "MIT"
+}
