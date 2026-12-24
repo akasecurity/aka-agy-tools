@@ -1,6 +1,6 @@
 # aka-agy-tools
 
-Guards for the [Antigravity CLI](https://antigravity.google/product/antigravity-cli) (`agy`). Not released yet.
+Guards for the [Antigravity CLI](https://antigravity.google/product/antigravity-cli) (`agy`).
 
 The AKA tool kits are siblings of each other, one for each coding agent. The others are for
 [Claude Code](https://github.com/akasecurity/aka-claude-tools),
@@ -33,7 +33,7 @@ agy plugin install https://github.com/akasecurity/aka-agy-tools
 Then start a new session and ask it to run `echo "echo hello" | bash`. The answer must say "aka-agy-tools blocked this
 call". agy goes on without a hook that it cannot start, so do this once after the install and after an update.
 
-Tried on agy 1.6.3.
+Tried on agy 1.6.3 and 1.6.4.
 
 ## A message of your own is blocked?
 
@@ -75,8 +75,8 @@ A copy keeps the content of a file byte for byte, not exact permissions such as 
 - A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
   `curl … | python3`, or a file that is saved first and run then.
 - A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
-- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
-  Stripe, webhook secrets, and private keys.
+- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, GitLab, Google (API
+  keys), npm, OpenAI (project keys), Slack and Stripe, webhook secrets, and private keys.
 - Secrets in commands, MCP input, and what any tool returns, files included, when [ai-tc](https://github.com/akasecurity/ai-tc) is installed: they are left
   to it. On agy, ai-tc does not check MCP input or tool output.
 - Anything, if agy stops the guard after its 30 seconds: agy then lets the call run, or shows its output as it is. Every other

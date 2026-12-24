@@ -75,7 +75,7 @@ test("a secret in what any tool returns is replaced, and the model is told to go
 
 test("a secret in the output is replaced, the rest is kept, clean output is not touched", () => {
   const { overwriteResult } = post(`user=x\ntoken=${TOKEN}\nlast line`);
-  assert.match(overwriteResult, /^user=x\n[\s\S]*REDACTED[\s\S]*\nlast line$/);
+  assert.match(overwriteResult, /^user=x\ntoken=\[REDACTED[\s\S]*\nlast line$/);
   assert.ok(!overwriteResult.includes(TOKEN));
   assert.deepEqual(post("all good"), {});
 });
