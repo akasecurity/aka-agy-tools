@@ -4,7 +4,7 @@
       { "matcher": "^(run_command|call_mcp_tool|mcp_.*)$", "hooks": [{ "type": "command", "command": "/bin/sh ./hooks/run.sh pre", "timeout": 30 }] }
     ],
     "PostToolUse": [
-      { "matcher": "^(run_command|manage_task|call_mcp_tool|mcp_.*)$", "hooks": [{ "type": "command", "command": "/bin/sh ./hooks/run.sh post", "timeout": 30 }] }
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/sh ./hooks/run.sh post", "timeout": 30 }] }
     ]
   }
 }

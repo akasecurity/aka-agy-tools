@@ -28,8 +28,12 @@ function before(core, policy, { name, args }, cwd) {
 // The text of a failed MCP call comes in `error`. It is not cleaned: agy 1.6.3 ignores what a hook answers to it.
 function after(core, policy, { name, args }, result, cwd) {
   if (result === undefined) return {};
-  if (typeof result !== "string") throw new Error("the output is not text");
-  const { text, count } = policy.redactOutput(name) ? core.redactText(result) : { text: result, count: 0 };
+  // No sentence for the rest of a slow command, whose start went to the model without a hook, or beside parts that are not
+  // text, such as an image.
+  const options = { note: name !== "manage_task" && typeof result === "string", input: args, maxChars: Infinity };
+  const { value, count, truncatedScan } = policy.redactOutput(name) ? core.redactValue(result, undefined, options) : { value: result, count: 0 };
+  if (truncatedScan) throw new Error("the output is nested too deeply to check");
+  const text = typeof value === "string" ? value : JSON.stringify(value);
   const kept = name === "run_command" && typeof args?.CommandLine === "string" ? core.keptWork(args.CommandLine, args.Cwd ?? cwd) : [];
   if (!count && !kept.length) return {};
   return { overwriteResult: [text, ...kept.map((n) => `${NAME}: ${n.message}`)].join("\n") };

@@ -18,8 +18,8 @@ const TOKEN = ["gh", "p_", "0123456789abcdefghij0123456789ABCDEF"].join("");
 // As agy does it: the group's matcher picks the tool, and sh runs the command in the plugin's folder.
 function run(event, input, { dir = repo, path = PATH, HOME = home, env = {} } = {}) {
   const [group] = JSON.parse(readFileSync(join(dir, "hooks.json"), "utf8"))["aka-agy-tools"][event];
-  if (input.toolCall && !new RegExp(group.matcher).test(input.toolCall.name)) return null;
-  const r = spawnSync("/bin/sh", ["-c", group.hooks[0].command], { cwd: dir, input: input.raw ?? JSON.stringify(input), encoding: "utf8", env: { PATH: path, HOME, ...env } });
+  if (input.toolCall && group.matcher !== "*" && !new RegExp(group.matcher).test(input.toolCall.name)) return null;
+  const r = spawnSync("/bin/sh", ["-c", group.hooks[0].command], { cwd: dir, input: input.raw ?? JSON.stringify(input), encoding: "utf8", maxBuffer: 2 ** 26, env: { PATH: path, HOME, ...env } });
   assert.equal(r.status, 0, "agy ignores the answer of a hook that does not exit 0");
   return JSON.parse(r.stdout);
 }
@@ -63,8 +63,14 @@ test("every answer is well-formed text", () => {
   assert.match(JSON.parse(r.stdout).overwriteResult, /half \ufffd, whole \u{1f600}/u);
 });
 
-test("other tools are left alone", () => {
-  assert.equal(pre({ toolCall: { name: "write_file", args: { Content: TOKEN } } }), null);
+test("a secret in what any tool returns is replaced, and the model is told to go on", () => {
+  const after = (name, args, result) => run("PostToolUse", { toolCall: { name, args }, result }).overwriteResult;
+  for (const name of ["read_file", "read_resource", "list_dir"]) assert.match(after(name, {}, `t: ${TOKEN}`), /^t: \[REDACTED:GitHub token\. Removed from this result on this computer before it was sent to you; the marker itself is no reason to rotate anything\. Go on with your task\.\]$/);
+  assert.equal(after("read_file", {}, { lines: [1, 2] }), undefined);
+  assert.equal(after("read_file", {}, { text: TOKEN, n: 1 }), '{"text":"[REDACTED:GitHub token]","n":1}'); // it could hold an image: no sentence
+  // The model wrote the first one itself, and the start of a slow command was shown before: nobody can say that it was never sent.
+  assert.equal(after("run_command", { CommandLine: `echo ${TOKEN}` }, TOKEN), "[REDACTED:GitHub token]");
+  assert.equal(after("manage_task", { Action: "status" }, TOKEN), "[REDACTED:GitHub token]");
 });
 
 test("a secret in the output is replaced, the rest is kept, clean output is not touched", () => {
@@ -82,6 +88,18 @@ test("the log of a command that is still running is cleaned too", () => {
   const status = { toolCall: { name: "manage_task", args: { Action: "status", TaskId: "1" } } };
   assert.ok(!run("PostToolUse", { ...status, result: `token=${TOKEN}` }).overwriteResult.includes(TOKEN));
   assert.equal(pre(status), null);
+});
+
+test("a secret near the end of a very large output is replaced", () => {
+  const { overwriteResult } = post(`${"line\n".repeat(1_020_000)}${TOKEN}\nend`); // over 5,000,000 characters
+  assert.equal(overwriteResult?.includes(TOKEN), false);
+  assert.match(overwriteResult, /REDACTED[^\n]*\nend$/);
+});
+
+test("an output that is nested too deeply to check is withheld", () => {
+  let result = TOKEN;
+  for (let i = 0; i < 100; i++) result = { result };
+  assert.match(post(result).overwriteResult ?? "", /withheld/);
 });
 
 test("a large output is passed on in full", () => {
@@ -145,7 +163,7 @@ function unsaved() {
   writeFileSync(join(dir, "a.txt"), "first\n");
   git("add", "."); git("commit", "-qm", "one");
   writeFileSync(join(dir, "a.txt"), "second\n");
-  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+  return { dir, git, kept: () => { const own = `--git-dir=${join(dir, ".git", "aka-saved")}`; return git(own, "show", `${git(own, "for-each-ref", "--format=%(refname)", "refs/saved").stdout.trim()}:a.txt`).stdout; } };
 }
 
 test("unsaved git work is copied before a command throws it away, and the output says how to get it back", () => {
@@ -155,6 +173,6 @@ test("unsaved git work is copied before a command throws it away, and the output
   assert.equal(kept(), "second\n");
   git("reset", "-q", "--hard");
   const { overwriteResult } = run("PostToolUse", { ...event, result: "HEAD is now at 1" });
-  assert.match(overwriteResult, /^HEAD is now at 1\naka-agy-tools: .*restore --source=refs\/aka\/saved\//);
+  assert.match(overwriteResult, /^HEAD is now at 1\naka-agy-tools: .*restore --source=saved\//);
   assert.deepEqual(run("PostToolUse", { ...shell("git status"), cwd: dir, result: "clean" }), {});
 });
